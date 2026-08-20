@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Anatomia de uma Auditoria</title>
+<meta name="description" content="Estudo de caso: como auditei a segurança de um sistema sem tocar em nenhum dado real.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+  :root{
+    --bg:#0a0d12; --bg-2:#0e131a; --panel:#111823; --panel-2:#151d29;
+    --ink:#e9eef4; --muted:#93a1b0; --faint:#5f6d7c; --line:#1e2833; --line-2:#2a3746;
+    --sig:#46e6c0; --sig-dim:#123c37;
+    --crit:#ff5d5d; --crit-bg:#26151a;
+    --high:#ffa53c; --high-bg:#241a10;
+    --med:#ffd45e; --med-bg:#241f10;
+    --low:#7f8b9a; --low-bg:#161c25;
+    --ok:#46e6c0; --ok-bg:#0f2a27;
+    --shadow:0 1px 0 rgba(255,255,255,.02), 0 22px 60px -30px rgba(0,0,0,.9);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,sans-serif; line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(60% 40% at 80% -5%, rgba(70,230,192,.08), transparent 60%),
+      radial-gradient(40% 30% at 0% 5%, rgba(70,230,192,.05), transparent 60%);
+    background-attachment:fixed;
+  }
+  .mono{font-family:"JetBrains Mono",monospace}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 clamp(16px,4vw,28px)}
+  a{color:var(--sig);text-decoration:none}
+
+  /* topbar */
+  .bar{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(10,13,18,.7);border-bottom:1px solid var(--line)}
+  .bar .wrap{display:flex;align-items:center;gap:12px;height:52px}
+  .bar .tag{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--sig);display:flex;align-items:center;gap:9px}
+  .bar .tag .d{width:7px;height:7px;border-radius:50%;background:var(--sig);box-shadow:0 0 10px var(--sig)}
+  .bar .sp{flex:1}
+  .bar .who{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--muted)}
+
+  /* hero */
+  .hero{padding:clamp(56px,12vw,120px) 0 clamp(30px,6vw,60px)}
+  .eyebrow{font-family:"JetBrains Mono",monospace;font-size:12.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--sig);margin:0 0 20px}
+  .hero h1{
+    font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:-.03em;
+    font-size:clamp(38px,8vw,84px);line-height:.98;margin:0 0 22px;text-wrap:balance;
+  }
+  .hero h1 em{font-style:normal;color:var(--sig)}
+  .hero .lead{font-size:clamp(16px,2.2vw,20px);color:var(--muted);max-width:60ch;margin:0 0 30px}
+  .term{
+    font-family:"JetBrains Mono",monospace;font-size:clamp(12.5px,1.6vw,15px);
+    background:#070a0e;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;
+    box-shadow:var(--shadow);max-width:620px;
+  }
+  .term .head{display:flex;gap:7px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+  .term .head i{width:11px;height:11px;border-radius:50%;background:#2a3746;display:block}
+  .term .head i:nth-child(1){background:#ff5f57}.term .head i:nth-child(2){background:#febc2e}.term .head i:nth-child(3){background:#28c840}
+  .term .head span{margin-left:8px;color:var(--faint);font-size:11.5px}
+  .term .body{padding:16px 16px 18px;line-height:1.9;white-space:nowrap;overflow:hidden}
+  .term .body .p{color:var(--sig)} .term .body .c{color:var(--ink)} .term .body .o{color:var(--muted)}
+  .cursor{display:inline-block;width:8px;height:15px;background:var(--sig);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* result strip */
+  .result{display:grid;grid-template-columns:auto 1fr;gap:clamp(20px,4vw,40px);align-items:center;
+    background:linear-gradient(180deg,var(--panel),var(--bg-2));border:1px solid var(--line);border-radius:20px;
+    padding:clamp(22px,4vw,36px);box-shadow:var(--shadow);margin-top:clamp(30px,6vw,50px)}
+  .gauge{position:relative;width:170px;height:170px;margin:0 auto;flex-shrink:0}
+  .gauge svg{transform:rotate(-90deg)}
+  .gauge .lab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .lab .k{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+  .gauge .lab .v{font-family:"Archivo",sans-serif;font-weight:900;font-size:38px;line-height:1;color:var(--crit)}
+  .rstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px}
+  .rstats .s .n{font-family:"Archivo",sans-serif;font-weight:800;font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+  .rstats .s .n.c{color:var(--crit)} .rstats .s .n.g{color:var(--sig)}
+  .rstats .s .l{font-size:12.5px;color:var(--muted);margin-top:4px}
+
+  /* sections */
+  section{padding:clamp(44px,8vw,84px) 0}
+  .kick{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--sig);margin:0 0 14px}
+  h2{font-family:"Archivo",sans-serif;font-weight:800;letter-spacing:-.02em;font-size:clamp(26px,4.4vw,44px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+  .sec-lead{color:var(--muted);font-size:clamp(15px,1.8vw,17px);max-width:62ch;margin:0 0 34px}
+
+  /* method steps */
+  .steps{display:flex;flex-direction:column;gap:2px}
+  .step{display:grid;grid-template-columns:64px 1fr;gap:clamp(14px,3vw,28px);padding:24px 0;border-top:1px solid var(--line)}
+  .step:last-child{border-bottom:1px solid var(--line)}
+  .step .num{font-family:"Archivo",sans-serif;font-weight:900;font-size:22px;color:var(--sig);opacity:.85}
+  .step h3{font-family:"Archivo",sans-serif;font-weight:800;font-size:clamp(18px,2.4vw,23px);margin:0 0 6px;letter-spacing:-.01em}
+  .step p{margin:0;color:var(--muted);font-size:14.5px;max-width:64ch}
+  .step p b{color:var(--ink)}
+
+  /* findings */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--low)}
+  .card.c::before{background:var(--crit)} .card.h::before{background:var(--high)} .card.m::before{background:var(--med)} .card.g::before{background:var(--ok)}
+  .card .sev{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .card h4{font-family:"Archivo",sans-serif;font-weight:700;font-size:16.5px;line-height:1.2;margin:8px 0 10px}
+  .card p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5}
+  .verdict{font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;display:inline-block}
+  .v-conf{color:var(--crit);background:var(--crit-bg)}
+  .v-dep{color:var(--med);background:var(--med-bg)}
+  .v-ref{color:var(--ok);background:var(--ok-bg)}
+  .v-prot{color:var(--ok);background:var(--ok-bg)}
+
+  /* rigor / refuted highlight */
+  .rigor{background:var(--panel-2);border:1px solid var(--line-2);border-left:3px solid var(--sig);border-radius:16px;padding:clamp(20px,4vw,30px);margin-top:28px}
+  .rigor h3{font-family:"Archivo",sans-serif;font-weight:800;font-size:20px;margin:0 0 10px}
+  .rigor p{margin:0;color:var(--muted);font-size:15px} .rigor b{color:var(--ink)} .rigor .hl{color:var(--sig);font-weight:600}
+
+  /* ethics */
+  .ethic{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+  .ethic .e{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .ethic .e .ic{font-family:"JetBrains Mono",monospace;color:var(--sig);font-size:13px;font-weight:700;margin-bottom:8px}
+  .ethic .e b{display:block;margin-bottom:4px}
+  .ethic .e span{color:var(--muted);font-size:13.5px}
+
+  /* toolkit */
+  .chips{display:flex;flex-wrap:wrap;gap:10px}
+  .chip{font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+  .chip b{color:var(--sig);font-weight:500}
+
+  footer{border-top:1px solid var(--line);padding:40px 0 60px;margin-top:20px}
+  footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+  footer .who{font-family:"Archivo",sans-serif;font-weight:800;font-size:18px}
+  footer .meta{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--faint);text-align:right;line-height:1.7}
+
+  .reveal{opacity:0;transform:translateY(16px);transition:opacity .7s ease, transform .7s ease}
+  .reveal.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}.cursor{animation:none}}
+  @media (max-width:620px){.result{grid-template-columns:1fr}.step{grid-template-columns:44px 1fr}}
+</style>
+</head>
+<body>
+
+<div class="bar"><div class="wrap">
+  <span class="tag"><span class="d"></span> AppSec // Estudo de caso</span>
+  <span class="sp"></span>
+  <span class="who mono">by Bruno Bergamin</span>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <p class="eyebrow">Segurança de aplicações · Auditoria externa</p>
+  <h1>Anatomia de uma <em>auditoria</em> de segurança</h1>
+  <p class="lead">Como avaliei a segurança de um sistema de gestão (e-commerce + área logada) <b>sem tocar em nenhum dado real</b>, o que encontrei, e o que provei que <b>não</b> era problema.</p>
+  <div class="term" aria-hidden="true">
+    <div class="head"><i></i><i></i><i></i><span>recon.sh</span></div>
+    <div class="body">
+      <div><span class="p">$</span> <span class="c" id="typed"></span><span class="cursor"></span></div>
+      <div class="o" id="out" style="opacity:0;transition:opacity .5s .2s"># modo passivo · sem PII · sem escrita · sem DoS</div>
+    </div>
+  </div>
+
+  <div class="result reveal">
+    <div class="gauge" role="img" aria-label="Risco alto">
+      <svg width="170" height="170" viewBox="0 0 170 170">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--high)"/><stop offset="1" stop-color="var(--crit)"/></linearGradient></defs>
+        <circle cx="85" cy="85" r="71" fill="none" stroke="#1a2431" stroke-width="14"/>
+        <circle cx="85" cy="85" r="71" fill="none" stroke="url(#g)" stroke-width="14" stroke-linecap="round" stroke-dasharray="268 446"/>
+      </svg>
+      <div class="lab"><span class="k">Risco</span><span class="v">ALTO</span></div>
+    </div>
+    <div class="rstats">
+      <div class="s"><div class="n">10</div><div class="l">achados analisados</div></div>
+      <div class="s"><div class="n c">5</div><div class="l">exploráveis confirmados</div></div>
+      <div class="s"><div class="n g">3</div><div class="l">suspeitas refutadas</div></div>
+      <div class="s"><div class="n">0</div><div class="l">dados reais tocados</div></div>
+    </div>
+  </div>
+</div></header>
+
+<section><div class="wrap reveal">
+  <p class="kick">O método</p>
+  <h2>Cinco passos, do menos ao mais intrusivo</h2>
+  <p class="sec-lead">Auditoria não é sair atirando. É uma sequência disciplinada que começa no que qualquer visitante já vê e só avança com cuidado, sempre reversível.</p>
+  <div class="steps">
+    <div class="step"><div class="num">01</div><div><h3>Recon passivo</h3><p>Cabeçalhos HTTP, TLS, HTML e o JavaScript público. <b>Só o que o navegador de qualquer pessoa já recebe.</b> Zero requisição fora do comum.</p></div></div>
+    <div class="step"><div class="num">02</div><div><h3>Mapa da superfície</h3><p>Do código público: endpoints, tabelas, buckets de mídia, automações e webhooks, e onde o sistema decide permissões. Desenho o alvo antes de tocar nele.</p></div></div>
+    <div class="step"><div class="num">03</div><div><h3>Teste não destrutivo</h3><p>Leitura por <b>contagem</b> (revela o acesso sem baixar conteúdo), escrita com um payload que <b>falha de propósito</b> (prova a permissão sem gravar nada) e checagem de visibilidade sem abrir arquivo real.</p></div></div>
+    <div class="step"><div class="num">04</div><div><h3>Verificação adversarial</h3><p>Antes de afirmar, tento <b>refutar</b> a própria hipótese. Foi assim que derrubei uma suspeita de fraude de preço que, no fim, não existia.</p></div></div>
+    <div class="step"><div class="num">05</div><div><h3>Laudo honesto</h3><p>Cada achado marcado como <b>confirmado</b>, <b>refutado</b> ou <b>depende de acesso interno</b>, em linguagem técnica e também de dono do negócio.</p></div></div>
+  </div>
+</div></section>
+
+<section style="background:var(--bg-2);border-block:1px solid var(--line)"><div class="wrap reveal">
+  <p class="kick">Os achados</p>
+  <h2>O que estava aberto, e o que estava protegido</h2>
+  <p class="sec-lead">Sistema anonimizado. O valor aqui não é o alvo, é o raciocínio: severidade honesta e um veredito claro para cada ponto.</p>
+  <div class="grid">
+    <div class="card c"><div class="sev">Crítica</div><h4>Automação pública sem senha</h4><p>O motor de automação (fluxos + cobrança) exposto na internet, sem autenticação, provavelmente guardando as chaves do banco.</p><span class="verdict v-conf">Confirmado</span></div>
+    <div class="card h"><div class="sev">Alta</div><h4>Enumeração de clientes por CPF</h4><p>Um endpoint sem auth devolve, para um CPF, se a pessoa é cliente e quanto paga. Raspagem de base inteira.</p><span class="verdict v-conf">Confirmado</span></div>
+    <div class="card h"><div class="sev">Alta</div><h4>Arquivos de mídia públicos</h4><p>Buckets servidos como públicos: mídia acessível por URL, sem login. Risco de dado pessoal (LGPD).</p><span class="verdict v-conf">Confirmado</span></div>
+    <div class="card h"><div class="sev">Alta</div><h4>Permissão decidida no cliente</h4><p>O papel do usuário é avaliado no navegador. Exploração real exige conta de teste, então fica em aberto até validar no servidor.</p><span class="verdict v-dep">Depende</span></div>
+    <div class="card m"><div class="sev">Média</div><h4>Configuração legível por anônimo</h4><p>Tabelas de config abertas à leitura, mas inspecionadas: sem segredo dentro. Recon, não dano direto.</p><span class="verdict v-conf">Confirmado</span></div>
+    <div class="card g"><div class="sev">Testado</div><h4>Escrita anônima na config</h4><p>Suspeita de que dava para reescrever o site por fora. Testei com payload nulo: o controle de acesso por linha <b>bloqueou</b>.</p><span class="verdict v-ref">Refutado</span></div>
+    <div class="card g"><div class="sev">Testado</div><h4>Leitura de dados sensíveis</h4><p>Cadastro, saúde e financeiro: o controle de acesso por linha impede a leitura anônima. Funcionando.</p><span class="verdict v-prot">Protegido</span></div>
+    <div class="card g"><div class="sev">Testado</div><h4>Fraude de preço no checkout</h4><p>A hipótese de "pagar um valor arbitrário" caiu: o preço é definido no servidor, o cliente só envia o identificador.</p><span class="verdict v-ref">Refutado</span></div>
+  </div>
+
+  <div class="rigor reveal">
+    <h3>O que separa um laudo sério</h3>
+    <p>Qualquer um lista suspeitas. O trabalho é <span class="hl">refutar as que não se sustentam</span>: de três hipóteses graves, testei e derrubei todas as três. Um relatório que só empilha "críticos" perde a credibilidade na primeira pergunta difícil. <b>Honestidade é a métrica.</b></p>
+  </div>
+</div></section>
+
+<section><div class="wrap reveal">
+  <p class="kick">A linha que não cruzo</p>
+  <h2>Ofensivo, mas responsável</h2>
+  <p class="sec-lead">Pensar como atacante para defender melhor, sem virar o problema. Cada teste foi desenhado para provar o risco sem causar dano.</p>
+  <div class="ethic">
+    <div class="e"><div class="ic">// pii</div><b>Nenhum dado real tocado</b><span>Prova de leitura por contagem, nunca exfiltração de informação de pessoas.</span></div>
+    <div class="e"><div class="ic">// prod</div><b>Zero escrita em produção</b><span>Os testes de escrita usam payloads que falham de propósito. Nada é criado ou alterado.</span></div>
+    <div class="e"><div class="ic">// $$$</div><b>Nenhuma cobrança disparada</b><span>Webhooks de pagamento e automação ficam intocados. Sem efeito colateral real.</span></div>
+    <div class="e"><div class="ic">// ok</div><b>Só com autorização</b><span>Alvo próprio ou permissão por escrito. Sem isso, apenas o que é público.</span></div>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap reveal">
+  <p class="kick">A caixa de ferramentas</p>
+  <h2>Fundamento, não achismo</h2>
+  <p class="sec-lead">Cada achado ancorado numa referência. Sem chute.</p>
+  <div class="chips">
+    <span class="chip"><b>OWASP</b> Top 10 · ASVS · WSTG</span>
+    <span class="chip"><b>API</b> Security Top 10</span>
+    <span class="chip"><b>RLS</b> Postgres / row-level</span>
+    <span class="chip"><b>IDOR</b> / BOLA · CWE-639</span>
+    <span class="chip"><b>JWT</b> / OAuth</span>
+    <span class="chip"><b>Webhook</b> HMAC · idempotência</span>
+    <span class="chip"><b>STRIDE</b> threat modeling</span>
+    <span class="chip"><b>LGPD</b> dado sensível</span>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="who">Bruno Bergamin</div>
+  <div class="meta mono">Estudo de caso anonimizado · desenvolvedor back-end<br>página sem indexação · para fins de portfólio</div>
+</div></footer>
+
+<script>
+  // typewriter
+  (function(){
+    var el=document.getElementById('typed'), out=document.getElementById('out');
+    var txt='recon --target [REDACTED] --mode passivo --no-pii';
+    if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=txt;out.style.opacity=1;return;}
+    var i=0;(function tick(){ if(i<=txt.length){el.textContent=txt.slice(0,i);i++;setTimeout(tick, 42);} else {out.style.opacity=1;} })();
+  })();
+  // scroll reveal
+  (function(){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{threshold:.12});
+    document.querySelectorAll('.reveal').forEach(function(n){io.observe(n);});
+  })();
+</script>
+</body>
+</html>
